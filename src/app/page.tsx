@@ -14,6 +14,7 @@ import { addDoc, collection, serverTimestamp, query, orderBy, onSnapshot, doc } 
 import { Plus, LogOut } from "lucide-react";
 
 import { SharedNotepad } from "@/components/SharedNotepad";
+import { VideoCalendar } from "@/components/VideoCalendar";
 import Link from "next/link";
 
 export default function Home() {
@@ -37,15 +38,20 @@ export default function Home() {
     return () => clearTimeout(timer);
   }, [searchQuery]);
 
-  // Track which plugins the current user is a member of (if not superadmin)
+  // Track which plugins the current user is a member of.
+  // Superadmin sees every plugin, but the calendar still needs real membership,
+  // so only plugins not already listed in memberUids are checked for them.
   useEffect(() => {
-    if (!user || isSuperAdmin || plugins.length === 0) {
+    if (!user || plugins.length === 0) {
       return;
     }
 
     const unsubs: (() => void)[] = [];
+    const pluginsToCheck = isSuperAdmin
+      ? plugins.filter((plugin) => !plugin.memberUids?.includes(user.uid))
+      : plugins;
 
-    plugins.forEach((plugin) => {
+    pluginsToCheck.forEach((plugin) => {
       const memberDocRef = doc(db, "plugins", plugin.id, "members", user.uid);
       const unsub = onSnapshot(memberDocRef, (snap) => {
         setMemberPluginIds((prev) => {
@@ -69,14 +75,14 @@ export default function Home() {
   }, [user, isSuperAdmin, plugins]);
 
   const isUserMemberOfPlugin = (plugin: any) => {
-    if (isSuperAdmin) return true;
     if (plugin.memberUids && Array.isArray(plugin.memberUids) && plugin.memberUids.includes(user?.uid)) {
       return true;
     }
     return memberPluginIds.has(plugin.id);
   };
 
-  const visiblePlugins = isSuperAdmin ? plugins : plugins.filter(isUserMemberOfPlugin);
+  const memberPlugins = plugins.filter(isUserMemberOfPlugin);
+  const visiblePlugins = isSuperAdmin ? plugins : memberPlugins;
 
   const filteredPlugins = visiblePlugins.filter(plugin =>
     plugin.name.toLowerCase().includes(debouncedQuery.toLowerCase())
@@ -223,6 +229,8 @@ export default function Home() {
       </header>
 
       <main className="max-w-7xl mx-auto p-4 md:p-6 space-y-6">
+        <VideoCalendar videos={memberPlugins} />
+
         {/* Stats and Search */}
         <div className="flex flex-col md:flex-row items-center justify-between gap-4 border-b border-slate-700 pb-4">
           <h2 className="text-xl text-slate-300 font-medium w-full md:w-auto text-center md:text-left">

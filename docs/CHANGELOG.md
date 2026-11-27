@@ -2,6 +2,13 @@
 
 Yeni kayıtları en üste ekle. Her kayıt tarih, değişiklik/gerekçe, ilgili dosyalar, doğrulama ve varsa kalan sınırlamayı içermelidir. Yapılmamış işleri tamamlanmış gibi yazma; güncel mimariyi `PROJECT_GUIDE.md` içinde tut.
 
+## 2026-11-27 — Ana sayfaya video takvimi
+
+- Ana sayfaya, kullanıcının üye olduğu videolar için küçük bir aylık takvim eklendi: gün ızgarasında başlangıç/bitiş noktaları, ayda biten ve o ay başlayıp bitmeyen video sayıları, toplam biten sayısı ve plugin detayına giden liste. Superadmin takviminde de yalnızca kendi üyelikleri görünür; plugin listesinin görünürlüğü değişmedi.
+- Dosyalar: `src/components/VideoCalendar.tsx`, `src/app/page.tsx`, `docs/PROJECT_GUIDE.md`, `docs/CHANGELOG.md`.
+- Doğrulama: `tsc --noEmit`, yeni bileşende ESLint, `npm run build` geçti; `src/app/page.tsx` ESLint bulguları (4 hata, 3 uyarı) değişiklik öncesiyle aynı sayıda. Geçici bir önizleme sayfasında örnek veriyle ay geçişi, sayımlar, masaüstü ve mobil görünüm kontrol edildi (sayfa sonra silindi).
+- Sınır: canlı oturum ve gerçek Firestore verisiyle, özellikle superadmin üyelik filtresi, elle test edilmedi.
+
 ## 2026-11-17 — Potansiyel videolar: başlık ve üst bar düzeni
 
 - Kartlarda video başlığı gösterilir (eklerken ve eski kayıtlar için sayfa açılınca `noembed.com` ile çekilip `title` alanına yazılır; alınamazsa host). Ana sayfada sağ üst menü yalnızca `2xl` ekranda mutlak konumlanır, daha dar ekranlarda başlığın altında satır kırar; böylece başlıkla çakışma giderildi. Dosyalar: `src/app/page.tsx`, `src/app/potential-videos/page.tsx`.

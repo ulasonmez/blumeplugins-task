@@ -1,6 +1,6 @@
 # Blume Plugins — Proje rehberi
 
-Son kaynak incelemesi: 2026-11-16. Bu doküman depo kodundan çıkarılmıştır; canlı Firebase/Vercel yapılandırmasının denetimi değildir. İlgili davranış değiştiğinde ilgili bölüm ve inceleme tarihi güncellenmelidir.
+Son kaynak incelemesi: 2026-11-27. Bu doküman depo kodundan çıkarılmıştır; canlı Firebase/Vercel yapılandırmasının denetimi değildir. İlgili davranış değiştiğinde ilgili bölüm ve inceleme tarihi güncellenmelidir.
 
 ## 1. Amaç ve mimari
 
@@ -21,6 +21,7 @@ Yollar depo köküne göredir. Önce kullanıcının ifadesine uyan satırı bul
 | --- | --- | --- |
 | Giriş, kayıt, kullanıcı adı, şifre | `src/app/auth/page.tsx` | `src/lib/firebaseAuth.ts`, `src/lib/firebase.ts`, `firestore.rules` → `users` |
 | Ana sayfa, plugin ekleme, arama, görünürlük | `src/app/page.tsx` | `plugins`, `members`, `memberUids` |
+| Ana sayfa video takvimi, aylık biten/bitmeyen video sayısı | `src/components/VideoCalendar.tsx`, `src/app/page.tsx` → `memberPlugins` | `plugins.startDate/endDate`, üyelik |
 | Plugin kartı, video görseli, isim/link düzenleme, plugin silme | `src/components/PluginCard.tsx` | `src/components/PluginList.tsx`, `firestore.rules` |
 | Plugin sıralaması, kart sürükleme | `src/components/PluginList.tsx`, `src/app/page.tsx` → `handleReorder` | `plugins.order` |
 | Plugin detay, üye ekleme/çıkarma, owner, erişim | `src/app/plugin/[id]/page.tsx` | `firestore.rules`, `src/app/page.tsx` |
@@ -58,7 +59,7 @@ rg -n 'PluginChat|PluginFileHandler|PluginCardAccordion' src
 | URL | Kaynak | Mevcut davranış |
 | --- | --- | --- |
 | `/auth` | `src/app/auth/page.tsx` | Kullanıcı adı/şifre ile giriş ve kayıt |
-| `/` | `src/app/page.tsx` | Oturum kontrolü, plugin listesi, arama, ekleme ve sıralama |
+| `/` | `src/app/page.tsx` | Oturum kontrolü, video takvimi, plugin listesi, arama, ekleme ve sıralama |
 | `/plugin/[id]` | `src/app/plugin/[id]/page.tsx` | Üyelik kontrolü, üye görev panelleri, tarihler, loglar, süre raporu ve aktif sayaç; mobilde sayfa boyunca, masaüstünde panel listesinde kaydırma |
 | `/potential-videos` | `src/app/potential-videos/page.tsx` | Yalnızca superadmin: link ekleme, grid, sürükleyerek sıralama, tıklayınca videoyu yeni sekmede açma, silme. Diğer kullanıcılar `/` adresine yönlendirilir |
 | `/roleplay-mods` | `src/app/roleplay-mods/page.tsx` | Admin video listesi yönetimi |
@@ -72,6 +73,12 @@ rg -n 'PluginChat|PluginFileHandler|PluginCardAccordion' src
 - Ana sayfada superadmin tüm pluginleri, diğer kullanıcılar `memberUids` veya `members/{uid}` ile eşleşen pluginleri görür. Arama 300 ms geciktirilir. Ekleme adminlere, sürükleyerek sıralama superadmin'e sunulur.
 - Detay sayfası üyelik alt koleksiyonunu dinler; superadmin erişimini ayrıca kabul eder. UI'daki owner yetkisi superadmin, üye admin veya `role: owner` için açılır. Üye ekleme/çıkarma hem alt belgeyi hem `memberUids` dizisini günceller. Eski, üyesiz pluginlerde oluşturan kişiyi owner yapmaya yönelik geçiş kodu vardır.
 - **Görünürlük ile veri yetkisi aynı değildir:** mevcut kurallar giriş yapanlara plugin belgelerini ve üye listelerini okuma izni verir. Görev/not gibi alt koleksiyonlarda üyelik kontrolleri vardır. Tam izin davranışı için `firestore.rules` içindeki ilgili eşleşmeyi oku; UI koşullarından kural sonucu çıkarma.
+
+### Video takvimi
+
+- Ana sayfada listenin üstündeki `VideoCalendar`, yalnızca oturum sahibinin üye olduğu pluginleri (`memberUids` veya `members/{uid}`) gösterir; superadmin için de listedeki tüm pluginler değil kendi üyelikleri kullanılır. Bu nedenle superadmin'de `memberUids` içinde olmayan pluginler için de üye belgesi dinlenir. Arama kutusu takvimi etkilemez.
+- Kaynak, plugin detayındaki `startDate` / `endDate` (`YYYY-MM-DD` metni) alanlarıdır; görev ilerlemesi kullanılmaz. `endDate` doluysa video bitmiş sayılır.
+- Seçilen ayda "bitti": `endDate` o aydadır (önceki ayda başlamış olabilir). "Bitmedi": o ayda başlamış ve o ay içinde bitmemiştir (`endDate` yok veya sonraki bir ayda). Bitmemiş video sonraki aylara taşınmaz. "Toplam biten", `endDate` dolu tüm üyelik videolarıdır; tarihsiz videolar listelenmez.
 
 ### Görev ve ilerleme
 
