@@ -1,6 +1,6 @@
 # Blume Plugins — Proje rehberi
 
-Son kaynak incelemesi: 2026-11-27. Bu doküman depo kodundan çıkarılmıştır; canlı Firebase/Vercel yapılandırmasının denetimi değildir. İlgili davranış değiştiğinde ilgili bölüm ve inceleme tarihi güncellenmelidir.
+Son kaynak incelemesi: 2026-11-30. Bu doküman depo kodundan çıkarılmıştır; canlı Firebase/Vercel yapılandırmasının denetimi değildir. İlgili davranış değiştiğinde ilgili bölüm ve inceleme tarihi güncellenmelidir.
 
 ## 1. Amaç ve mimari
 
@@ -76,6 +76,7 @@ rg -n 'PluginChat|PluginFileHandler|PluginCardAccordion' src
 
 ### Video takvimi
 
+- Takvim içinde bulunulan ayda açılır. Ay okları Ocak 2026 ile içinde bulunulan ay arasında gezinir ve aralığın uçlarında devre dışı kalır.
 - Ana sayfada listenin üstündeki `VideoCalendar`, yalnızca oturum sahibinin üye olduğu pluginleri (`memberUids` veya `members/{uid}`) gösterir; superadmin için de listedeki tüm pluginler değil kendi üyelikleri kullanılır. Bu nedenle superadmin'de `memberUids` içinde olmayan pluginler için de üye belgesi dinlenir. Arama kutusu takvimi etkilemez.
 - Kaynak, plugin detayındaki `startDate` / `endDate` (`YYYY-MM-DD` metni) alanlarıdır; görev ilerlemesi kullanılmaz. `endDate` doluysa video bitmiş sayılır.
 - Seçilen ayda "bitti": `endDate` o aydadır (önceki ayda başlamış olabilir). "Bitmedi": o ayda başlamış ve o ay içinde bitmemiştir (`endDate` yok veya sonraki bir ayda). Bitmemiş video sonraki aylara taşınmaz. "Toplam biten", `endDate` dolu tüm üyelik videolarıdır; tarihsiz videolar listelenmez.

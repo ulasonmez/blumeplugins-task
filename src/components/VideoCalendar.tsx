@@ -15,6 +15,7 @@ export type CalendarVideo = {
 };
 
 const WEEKDAYS = ["Pt", "Sa", "Ça", "Pe", "Cu", "Ct", "Pz"];
+const FIRST_MONTH_INDEX = 2026 * 12;
 
 const pad = (value: number) => String(value).padStart(2, "0");
 
@@ -32,19 +33,19 @@ const formatDay = (date: string, viewedYear: number) => {
 
 export function VideoCalendar({ videos }: { videos: CalendarVideo[] }) {
     const today = new Date();
-    const [view, setView] = useState({ year: today.getFullYear(), month: today.getMonth() });
+    const currentMonth = today.getFullYear() * 12 + today.getMonth();
+    const [viewMonth, setViewMonth] = useState(currentMonth);
+    const year = Math.floor(viewMonth / 12);
+    const month = viewMonth % 12;
 
     const shiftMonth = (delta: number) => {
-        setView(({ year, month }) => {
-            const next = new Date(year, month + delta, 1);
-            return { year: next.getFullYear(), month: next.getMonth() };
-        });
+        setViewMonth(previous => Math.min(currentMonth, Math.max(FIRST_MONTH_INDEX, previous + delta)));
     };
 
-    const viewKey = `${view.year}-${pad(view.month + 1)}`;
+    const viewKey = `${year}-${pad(month + 1)}`;
     const todayKey = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
     const monthTitle = new Intl.DateTimeFormat("tr-TR", { month: "long", year: "numeric" })
-        .format(new Date(view.year, view.month, 1));
+        .format(new Date(year, month, 1));
 
     // Bu ay bitenler (önceki ayda başlamış olsa da)
     const finished = videos
@@ -58,9 +59,9 @@ export function VideoCalendar({ videos }: { videos: CalendarVideo[] }) {
 
     const totalFinished = videos.filter(video => video.endDate).length;
 
-    const daysInMonth = new Date(view.year, view.month + 1, 0).getDate();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
     // Hafta pazartesiden başlar
-    const leadingBlanks = (new Date(view.year, view.month, 1).getDay() + 6) % 7;
+    const leadingBlanks = (new Date(year, month, 1).getDay() + 6) % 7;
 
     return (
         <section aria-label="Video takvimim" className="w-full max-w-2xl mx-auto rounded-xl border border-slate-700 bg-[#2b2b30] p-3">
@@ -69,11 +70,11 @@ export function VideoCalendar({ videos }: { videos: CalendarVideo[] }) {
                     <CalendarDays className="w-4 h-4" /> Video Takvimim
                 </h2>
                 <div className="flex items-center gap-1">
-                    <button type="button" onClick={() => shiftMonth(-1)} aria-label="Önceki ay" className="p-1 rounded text-slate-400 hover:text-white hover:bg-slate-700">
+                    <button type="button" onClick={() => shiftMonth(-1)} disabled={viewMonth <= FIRST_MONTH_INDEX} aria-label="Önceki ay" className="p-1 rounded text-slate-400 enabled:hover:text-white enabled:hover:bg-slate-700 disabled:opacity-40">
                         <ChevronLeft className="w-4 h-4" />
                     </button>
                     <span aria-live="polite" className="min-w-28 text-center text-sm font-medium text-slate-200">{monthTitle}</span>
-                    <button type="button" onClick={() => shiftMonth(1)} aria-label="Sonraki ay" className="p-1 rounded text-slate-400 hover:text-white hover:bg-slate-700">
+                    <button type="button" onClick={() => shiftMonth(1)} disabled={viewMonth >= currentMonth} aria-label="Sonraki ay" className="p-1 rounded text-slate-400 enabled:hover:text-white enabled:hover:bg-slate-700 disabled:opacity-40">
                         <ChevronRight className="w-4 h-4" />
                     </button>
                 </div>
@@ -140,9 +141,9 @@ export function VideoCalendar({ videos }: { videos: CalendarVideo[] }) {
                                             <span className={cn("w-2 h-2 shrink-0 rounded-full", isFinished ? "bg-emerald-400" : "bg-amber-400")} />
                                             <span className="flex-1 min-w-0 truncate text-sm text-slate-200" title={video.name}>{video.name}</span>
                                             <span className="shrink-0 text-[11px] text-slate-400">
-                                                {video.startDate ? formatDay(video.startDate, view.year) : "?"}
+                                                {video.startDate ? formatDay(video.startDate, year) : "?"}
                                                 {" → "}
-                                                {video.endDate ? formatDay(video.endDate, view.year) : "devam"}
+                                                {video.endDate ? formatDay(video.endDate, year) : "devam"}
                                             </span>
                                         </Link>
                                     </li>

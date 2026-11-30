@@ -2,6 +2,12 @@
 
 Yeni kayıtları en üste ekle. Her kayıt tarih, değişiklik/gerekçe, ilgili dosyalar, doğrulama ve varsa kalan sınırlamayı içermelidir. Yapılmamış işleri tamamlanmış gibi yazma; güncel mimariyi `PROJECT_GUIDE.md` içinde tut.
 
+## 2026-11-30 — Ana sayfa takviminin ay sınırları
+
+- Video takvimi Ocak 2026 ile içinde bulunulan ay arasını gösterir. Ay okları aralığın uçlarında devre dışı kalır.
+- İlgili dosyalar `src/components/VideoCalendar.tsx`, `docs/PROJECT_GUIDE.md` ve `docs/CHANGELOG.md`.
+- Chrome’da örnek verilerle iki ay sınırı, yıl geçişi ve aylık video sayıları doğrulandı. Hedefli ESLint ve Webpack üretim derlemesi geçti. Canlı Firebase oturumuyla test yapılmadı.
+
 ## 2026-11-27 — Ana sayfaya video takvimi
 
 - Ana sayfaya, kullanıcının üye olduğu videolar için küçük bir aylık takvim eklendi: gün ızgarasında başlangıç/bitiş noktaları, ayda biten ve o ay başlayıp bitmeyen video sayıları, toplam biten sayısı ve plugin detayına giden liste. Superadmin takviminde de yalnızca kendi üyelikleri görünür; plugin listesinin görünürlüğü değişmedi.
