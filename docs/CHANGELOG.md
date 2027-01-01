@@ -9,6 +9,11 @@ Yeni kayıtları en üste ekle. Her kayıt tarih, değişiklik/gerekçe, ilgili 
 - Dosyalar: `firestore.rules`, `test/firestore.test.mjs`, `package-lock.json`, `.gitignore`, `src/app/roleplay-mods/page.tsx`, `docs/PROJECT_GUIDE.md`, `docs/CHANGELOG.md`.
 - TypeScript, Webpack üretim derlemesi, 5 kural testi ve 3 uçtan uca güvenlik testi yerel emülatörde geçti. ESLint 24 hata ve 14 uyarı bildirdi; güvenlikle ilgili değiller ve değiştirilmediler. Vercel ve canlı Firebase'e dağıtım yapılmadı.
 
+## 2027-01-01 — Girişsiz URL rotası kaldırıldı
+
+- `/api/youtuber-info` giriş istemeden, gönderilen herhangi bir adrese sunucudan istek atıyordu. Hiçbir ekran kullanmadığı için silindi.
+- Dosyalar: `src/app/api/youtuber-info/route.ts` (silindi), `docs/PROJECT_GUIDE.md`, `docs/CHANGELOG.md`. TypeScript denetimi geçti.
+
 ## 2026-11-30 — Ana sayfa takviminin ay sınırları
 
 - Video takvimi Ocak 2026 ile içinde bulunulan ay arasını gösterir. Ay okları aralığın uçlarında devre dışı kalır.
