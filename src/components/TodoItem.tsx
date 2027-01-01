@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Trash2, StickyNote, Pencil, GripVertical } from "lucide-react";
 import { doc, updateDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
-import { logPluginAction } from "@/lib/logger";
+import { pluginRequest } from "@/lib/pluginRequest";
+import { youtubeUrl } from "@/lib/videoUrl";
 import { completeTodoWithTimerCheck, deleteTodoSafely } from "@/lib/timeTracking";
 import { cn } from "@/lib/utils";
 import { TodoTimer } from "./TodoTimer";
@@ -30,13 +31,12 @@ interface TodoItemProps {
         order?: number;
     };
     currentUserId: string;
-    currentUserName?: string;
     videoUrl: string;
     onOpenNotes: (todo: { id: string; notes?: string }) => void;
     activeTimer?: { userId: string; pluginId: string; todoId: string; timeEntryId: string; startedAt: { toMillis: () => number } } | null;
 }
 
-export function TodoItem({ pluginId, todo, currentUserId, currentUserName, videoUrl, onOpenNotes, activeTimer }: TodoItemProps) {
+export function TodoItem({ pluginId, todo, currentUserId, videoUrl, onOpenNotes, activeTimer }: TodoItemProps) {
     const isOwner = todo.createdByUid === currentUserId;
     const [toggling, setToggling] = useState(false);
     const [deleting, setDeleting] = useState(false);
@@ -68,23 +68,8 @@ export function TodoItem({ pluginId, todo, currentUserId, currentUserName, video
         if (!isOwner || toggling) return;
         setToggling(true);
         try {
-            if (!todo.completed) {
-                // When completing, safely check if timer is running and stop it
-                await completeTodoWithTimerCheck(currentUserId, pluginId, todo.id, todo.text, currentUserName || "Anonymous");
-            } else {
-                // When reopening, just reopen
-                await updateDoc(doc(db, "plugins", pluginId, "todos", todo.id), {
-                    completed: false,
-                    completedAt: null,
-                });
-                await logPluginAction(
-                    pluginId, 
-                    "uncompleted_todo", 
-                    todo.text, 
-                    currentUserId, 
-                    currentUserName || "Anonymous"
-                );
-            }
+            if (todo.completed) await pluginRequest(pluginId, { action: "reopen", todoId: todo.id });
+            else await completeTodoWithTimerCheck(pluginId, todo.id);
         } catch (error) {
             console.error("Error toggling todo:", error);
         } finally {
@@ -111,13 +96,7 @@ export function TodoItem({ pluginId, todo, currentUserId, currentUserName, video
 
         setDeleting(true);
         try {
-            await deleteTodoSafely(
-                currentUserId,
-                currentUserName || "Anonymous",
-                pluginId,
-                todo.id,
-                todo.text
-            );
+            await deleteTodoSafely(pluginId, todo.id);
         } catch (error) {
             console.error("Error deleting todo:", error);
             toast("Görev silinirken hata oluştu.");
@@ -212,24 +191,24 @@ export function TodoItem({ pluginId, todo, currentUserId, currentUserName, video
             }
 
             if (token.type === "timecode") {
-                parts.push(
-                    <button
-                        key={`tc-${i}-${token.startIndex}`}
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            try {
-                                const url = new URL(videoUrl);
-                                url.searchParams.set("t", (token.extra ?? 0).toString());
-                                window.open(url.toString(), "_blank");
-                            } catch {
-                                window.open(videoUrl, "_blank");
-                            }
-                        }}
-                        className="text-blue-400 underline hover:text-blue-300 font-medium mx-1"
-                    >
-                        {token.text}
-                    </button>
-                );
+                const url = youtubeUrl(videoUrl);
+                if (url) {
+                    url.searchParams.set("t", String(token.extra ?? 0));
+                    parts.push(
+                        <a
+                            key={`tc-${i}-${token.startIndex}`}
+                            href={url.href}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            className="text-blue-400 underline hover:text-blue-300 font-medium mx-1"
+                        >
+                            {token.text}
+                        </a>
+                    );
+                } else {
+                    parts.push(token.text);
+                }
             } else if (token.type === "url") {
                 const href = token.text.startsWith("http://") || token.text.startsWith("https://")
                     ? token.text
@@ -327,9 +306,6 @@ export function TodoItem({ pluginId, todo, currentUserId, currentUserName, video
                     <TodoTimer 
                         todo={todo}
                         pluginId={pluginId}
-                        pluginName="" // handled upper
-                        currentUserId={currentUserId}
-                        currentUserName={currentUserName || "Anonymous"}
                         activeTimer={activeTimer || null}
                         isOwner={isOwner}
                     />

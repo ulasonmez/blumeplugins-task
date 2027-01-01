@@ -21,9 +21,6 @@ interface TodoTimerProps {
         firstStartedAt?: unknown;
     };
     pluginId: string;
-    pluginName: string;
-    currentUserId: string;
-    currentUserName: string;
     activeTimer: { userId: string; pluginId: string; todoId: string; timeEntryId: string; startedAt: { toMillis: () => number } } | null;
     isOwner: boolean;
 }
@@ -31,9 +28,6 @@ interface TodoTimerProps {
 export function TodoTimer({
     todo,
     pluginId,
-    pluginName,
-    currentUserId,
-    currentUserName,
     activeTimer,
     isOwner
 }: TodoTimerProps) {
@@ -65,16 +59,9 @@ export function TodoTimer({
 
         try {
             if (isThisTimerActive) {
-                await pauseTimer(currentUserId, pluginId);
+                await pauseTimer(pluginId);
             } else {
-                await startTimer(
-                    currentUserId,
-                    currentUserName,
-                    pluginId,
-                    pluginName,
-                    todo.id,
-                    todo.text
-                );
+                await startTimer(pluginId, todo.id);
             }
         } catch (error: unknown) {
              const msg = error instanceof Error ? error.message : "Bir hata oluştu.";
@@ -89,7 +76,7 @@ export function TodoTimer({
         if (!isOwner || actionLoading) return;
         setActionLoading(true);
         try {
-            await addManualTime(currentUserId, currentUserName, pluginId, todo.id, seconds, "Hızlı ekleme");
+            await addManualTime(pluginId, todo.id, seconds, "Hızlı ekleme");
             setIsPopoverOpen(false);
         } catch (error: unknown) {
              const msg = error instanceof Error ? error.message : "Bir hata oluştu.";
@@ -135,8 +122,6 @@ export function TodoTimer({
                     pluginId={pluginId}
                     todoId={todo.id}
                     todoText={todo.text}
-                    currentUserId={currentUserId}
-                    currentUserName={currentUserName}
                     isOwner={isOwner}
                     totalTrackedSeconds={todo.totalTrackedSeconds ?? 0}
                     timerTrackedSeconds={todo.timerTrackedSeconds ?? 0}
@@ -202,8 +187,6 @@ export function TodoTimer({
                 pluginId={pluginId}
                 todoId={todo.id}
                 todoText={todo.text}
-                currentUserId={currentUserId}
-                currentUserName={currentUserName}
                 isOwner={isOwner}
                 totalTrackedSeconds={todo.totalTrackedSeconds ?? 0}
                 timerTrackedSeconds={todo.timerTrackedSeconds ?? 0}

@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { onAuthStateChanged, User } from "firebase/auth";
 import { addDoc, collection, deleteDoc, doc, onSnapshot, serverTimestamp, updateDoc, writeBatch } from "firebase/firestore";
 import {
     DndContext,
@@ -23,7 +22,9 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { ArrowLeft, Plus, Trash2 } from "lucide-react";
-import { auth, db } from "@/lib/firebase";
+import { db } from "@/lib/firebase";
+import { useTeamSession } from "@/hooks/useTeamSession";
+import { youtubeUrl } from "@/lib/videoUrl";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -49,6 +50,7 @@ const getHost = (url: string) => {
 };
 
 const fetchTitle = async (url: string): Promise<string | null> => {
+    if (!youtubeUrl(url)) return null;
     try {
         const res = await fetch(`https://noembed.com/embed?url=${encodeURIComponent(url)}`);
         if (!res.ok) return null;
@@ -66,7 +68,8 @@ const normalizeUrl = (value: string) => {
 
 function VideoCard({ video, onDelete }: { video: PotentialVideo; onDelete: (video: PotentialVideo) => void }) {
     const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: video.id });
-    const videoId = getYouTubeId(video.url);
+    const link = youtubeUrl(video.url);
+    const videoId = link ? getYouTubeId(link.href) : null;
     const thumbnail = videoId ? `https://img.youtube.com/vi/${videoId}/hqdefault.jpg` : null;
 
     return (
@@ -76,7 +79,7 @@ function VideoCard({ video, onDelete }: { video: PotentialVideo; onDelete: (vide
             {...attributes}
             {...listeners}
             className={`group relative cursor-grab active:cursor-grabbing rounded-lg overflow-hidden ${isDragging ? "z-50 opacity-80 ring-2 ring-[#2d936c] scale-105" : ""}`}
-            onClick={() => window.open(video.url, "_blank", "noopener,noreferrer")}
+            onClick={() => { if (link) window.open(link.href, "_blank", "noopener,noreferrer"); }}
         >
             <div className="aspect-video bg-[#2b2b30] relative overflow-hidden">
                 <button
@@ -104,27 +107,19 @@ function VideoCard({ video, onDelete }: { video: PotentialVideo; onDelete: (vide
 
 export default function PotentialVideosPage() {
     const router = useRouter();
-    const [user, setUser] = useState<User | null>(null);
-    const [loading, setLoading] = useState(true);
+    const session = useTeamSession();
+    const user = session?.user;
+    const loading = !session;
     const [videos, setVideos] = useState<PotentialVideo[]>([]);
     const [url, setUrl] = useState("");
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState("");
-    const isSuperAdmin = user?.displayName === "Ulas";
+    const isSuperAdmin = session?.profile.role === "superadmin";
 
     const sensors = useSensors(
         useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
         useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
     );
-
-    useEffect(() => {
-        const unsub = onAuthStateChanged(auth, (u) => {
-            if (!u) router.push("/auth");
-            else setUser(u);
-            setLoading(false);
-        });
-        return () => unsub();
-    }, [router]);
 
     useEffect(() => {
         if (!user) return;
@@ -165,8 +160,8 @@ export default function PotentialVideosPage() {
         setSubmitting(true);
         setError("");
         try {
-            const normalized = normalizeUrl(url);
-            new URL(normalized);
+            const normalized = youtubeUrl(normalizeUrl(url))?.href;
+            if (!normalized) throw new Error("Invalid YouTube URL");
             // Yeni video listenin başına gelsin
             const minOrder = videos.reduce((min, v) => Math.min(min, v.order ?? 0), 0);
             const title = await fetchTitle(normalized);

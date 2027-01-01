@@ -2,12 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { doc, getDoc, collection, query, orderBy, onSnapshot, setDoc, serverTimestamp, getDocs, where, updateDoc, deleteDoc, arrayUnion, arrayRemove } from "firebase/firestore";
-import { onAuthStateChanged, User } from "firebase/auth";
-import { auth, db } from "@/lib/firebase";
+import { doc, collection, query, orderBy, onSnapshot, setDoc, serverTimestamp } from "firebase/firestore";
+import { db } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft, ExternalLink, Users, UserPlus, ShieldAlert, ScrollText, CheckCircle2, Circle, Trash2, LogIn, Plus, CalendarDays } from "lucide-react";
-import { logPluginAction } from "@/lib/logger";
+import { pluginRequest } from "@/lib/pluginRequest";
+import { useTeamSession } from "@/hooks/useTeamSession";
+import { youtubeUrl } from "@/lib/videoUrl";
 import { UserTodoSection } from "@/components/UserTodoSection";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -23,7 +24,8 @@ import { cn } from "@/lib/utils";
 export default function PluginDetailsPage() {
     const { id } = useParams();
     const router = useRouter();
-    const [user, setUser] = useState<User | null>(null);
+    const session = useTeamSession();
+    const user = session?.user;
     const [plugin, setPlugin] = useState<any>(null);
     const [todos, setTodos] = useState<any[]>([]);
     const [members, setMembers] = useState<any[]>([]);
@@ -44,70 +46,37 @@ export default function PluginDetailsPage() {
     const [isTimeReportOpen, setIsTimeReportOpen] = useState(false);
 
     useEffect(() => {
-        const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
-            if (!currentUser) {
-                router.push("/auth");
-            } else {
-                setUser(currentUser);
+        if (!id || !user) return;
+        return onSnapshot(doc(db, "plugins", id as string), (snapshot) => {
+            if (snapshot.exists()) setPlugin({ ...snapshot.data(), id: snapshot.id });
+            else router.replace("/");
+        }, () => router.replace("/"));
+    }, [id, user, router]);
+
+    const creator = plugin?.createdByUid === user?.uid && Boolean(user);
+    const displayName = session?.profile.displayName;
+    const role = session?.profile.role;
+    useEffect(() => {
+        if (!plugin?.id || !id || !user || !displayName) return;
+        const membersRef = collection(db, "plugins", id as string, "members");
+        return onSnapshot(membersRef, (snapshot) => {
+            const records = snapshot.docs.map((record) => ({ ...record.data(), uid: record.id, role: record.get("role") }));
+            const member = records.find((record) => record.uid === user.uid);
+            setMembers(records);
+            setIsMember(creator || Boolean(member) || role === "superadmin");
+            setIsOwner(creator || role === "superadmin" || (Boolean(member) && role === "admin")
+                || member?.role === "owner");
+            setLoading(false);
+            if (creator && !member) {
+                void setDoc(doc(membersRef, user.uid), {
+                    uid: user.uid, role: "owner", displayName, joinedAt: serverTimestamp(),
+                }).catch((error) => console.error("Could not restore the creator membership:", error));
             }
-        });
-        return () => unsubscribe();
-    }, [router]);
+        }, () => router.replace("/"));
+    }, [id, plugin?.id, creator, user, displayName, role, router]);
 
     useEffect(() => {
         if (!id || !user) return;
-
-        const fetchPlugin = async () => {
-            const docRef = doc(db, "plugins", id as string);
-            const docSnap = await getDoc(docRef);
-            if (docSnap.exists()) {
-                setPlugin({ id: docSnap.id, ...docSnap.data() });
-            } else {
-                router.push("/");
-            }
-        };
-
-        fetchPlugin();
-
-        // Listen to members
-        const membersQ = query(collection(db, "plugins", id as string, "members"));
-        const unsubscribeMembers = onSnapshot(membersQ, async (snapshot) => {
-            const membersData = snapshot.docs.map(doc => ({ uid: doc.id, ...doc.data() } as any));
-            setMembers(membersData);
-
-            // Check membership
-            const memberRecord = membersData.find(m => m.uid === user.uid);
-            const isSuperAdmin = user.displayName === "Ulas";
-            const isUserAdmin = isSuperAdmin || user.displayName === "Emir";
-            const isUserMember = !!memberRecord || isSuperAdmin;
-            setIsMember(isUserMember);
-            setIsOwner(isSuperAdmin || (isUserAdmin && !!memberRecord) || memberRecord?.role === "owner");
-
-            // Legacy migration: If no members exist but user is creator, add them as owner
-            if (membersData.length === 0 && plugin && plugin.createdByUid === user.uid) {
-                console.log("Migrating legacy plugin: Adding creator as owner");
-                await setDoc(doc(db, "plugins", id as string, "members", user.uid), {
-                    uid: user.uid,
-                    displayName: user.displayName,
-                    role: "owner",
-                    joinedAt: serverTimestamp(),
-                });
-                await updateDoc(doc(db, "plugins", id as string), {
-                    memberUids: [user.uid],
-                });
-            } else if (membersData.length > 0) {
-                // Ensure memberUids array is present and synced
-                const currentUids = membersData.map(m => m.uid);
-                if (!plugin?.memberUids || plugin.memberUids.length !== currentUids.length) {
-                    updateDoc(doc(db, "plugins", id as string), {
-                        memberUids: currentUids,
-                    }).catch(console.error);
-                }
-            }
-
-            setLoading(false);
-        });
-
         // Listen to todos (only if member)
         let unsubscribeTodos = () => { };
         let unsubscribeLogs = () => { };
@@ -134,11 +103,10 @@ export default function PluginDetailsPage() {
         }
 
         return () => {
-            unsubscribeMembers();
             unsubscribeTodos();
             unsubscribeLogs();
         };
-    }, [id, router, user, plugin?.createdByUid, isMember]); // Added isMember dependency
+    }, [id, user, isMember]);
 
     // Log page entry
     useEffect(() => {
@@ -147,13 +115,7 @@ export default function PluginDetailsPage() {
         const sessionKey = `plugin_visited_${id}_${user.uid}`;
         if (!sessionStorage.getItem(sessionKey)) {
             sessionStorage.setItem(sessionKey, "true");
-            logPluginAction(
-                id as string,
-                "entered_page",
-                "Viewed the plugin page",
-                user.uid,
-                user.displayName || "Anonymous"
-            );
+            void pluginRequest(id as string, { action: "visit" }).catch(() => sessionStorage.removeItem(sessionKey));
         }
     }, [id, user, isMember]);
 
@@ -165,45 +127,10 @@ export default function PluginDetailsPage() {
         setAddMemberError("");
 
         try {
-            // Find user by displayName
-            const usersRef = collection(db, "users");
-            const q = query(usersRef, where("displayName", "==", newMemberName.trim()));
-            const querySnapshot = await getDocs(q);
-
-            if (querySnapshot.empty) {
-                setAddMemberError("User not found.");
-                setAddingMember(false);
-                return;
-            }
-
-            const userToAdd = querySnapshot.docs[0];
-            const userData = userToAdd.data();
-
-            // Check if already a member
-            if (members.find(m => m.uid === userToAdd.id)) {
-                setAddMemberError("User is already a member.");
-                setAddingMember(false);
-                return;
-            }
-
-            // Add to members subcollection
-            await setDoc(doc(db, "plugins", id as string, "members", userToAdd.id), {
-                uid: userToAdd.id,
-                displayName: userData.displayName,
-                role: "member",
-                joinedAt: serverTimestamp(),
-            });
-
-            // Keep memberUids array on plugin doc in sync
-            await updateDoc(doc(db, "plugins", id as string), {
-                memberUids: arrayUnion(userToAdd.id),
-            });
-
+            await pluginRequest(id as string, { action: "addMember", name: newMemberName });
             setNewMemberName("");
-            // Keep dialog open to add more
         } catch (error) {
-            console.error("Error adding member:", error);
-            setAddMemberError("Failed to add user. Ensure username is correct.");
+            setAddMemberError(error instanceof Error ? error.message : "Failed to add user.");
         } finally {
             setAddingMember(false);
         }
@@ -213,10 +140,7 @@ export default function PluginDetailsPage() {
         if (!isOwner) return;
         if (confirm("Are you sure you want to remove this member?")) {
             try {
-                await deleteDoc(doc(db, "plugins", id as string, "members", memberUid));
-                await updateDoc(doc(db, "plugins", id as string), {
-                    memberUids: arrayRemove(memberUid),
-                });
+                await pluginRequest(id as string, { action: "removeMember", uid: memberUid });
             } catch (error) {
                 console.error("Error removing member:", error);
                 toast("Failed to remove member. You might not have permission.");
@@ -228,19 +152,7 @@ export default function PluginDetailsPage() {
         if (!plugin || !id) return;
 
         try {
-            const docRef = doc(db, "plugins", id as string);
-            await updateDoc(docRef, {
-                [field]: value
-            });
-            setPlugin((prev: any) => ({ ...prev, [field]: value }));
-            
-            await logPluginAction(
-                id as string,
-                "changed_date",
-                `${field === 'startDate' ? 'Start' : 'End'} date changed to ${value}`,
-                user?.uid || "",
-                user?.displayName || "Anonymous"
-            );
+            await pluginRequest(id as string, { action: "setDate", field, value });
         } catch (error) {
             console.error(`Error updating ${field}:`, error);
         }
@@ -388,7 +300,7 @@ export default function PluginDetailsPage() {
                     </Button>
                     <h1 className="min-w-0 flex-1 break-words text-xl leading-tight font-bold text-[#a8e6cf] md:truncate md:text-3xl">{plugin.name}</h1>
                     <a
-                        href={plugin.videoUrl}
+                        href={youtubeUrl(plugin.videoUrl ?? "")?.href}
                         target="_blank"
                         rel="noopener noreferrer"
                         aria-label="Plugin bağlantısını aç"
@@ -563,7 +475,7 @@ export default function PluginDetailsPage() {
                         userName={member.displayName}
                         todos={memberTodos[member.uid] || []}
                         currentUserId={user.uid}
-                        currentUserName={user.displayName || "Anonymous"}
+                        currentUserName={displayName || "Anonymous"}
                         videoUrl={plugin.videoUrl}
                         activeTimer={activeTimer?.userId === member.uid ? activeTimer : null}
                     />
@@ -579,8 +491,6 @@ export default function PluginDetailsPage() {
             />
 
             <ActiveTimerBar 
-                currentUserId={user.uid}
-                currentUserName={user.displayName || "Anonymous"}
                 activeTimer={activeTimer}
                 currentPluginId={plugin.id}
             />

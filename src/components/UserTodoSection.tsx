@@ -13,7 +13,7 @@ import { db } from "@/lib/firebase";
 import { Plus, StickyNote, Copy, Pencil, Eye } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Checkbox } from "@/components/ui/checkbox";
-import { logPluginAction } from "@/lib/logger";
+import { pluginRequest } from "@/lib/pluginRequest";
 import { formatSavedDuration } from "@/lib/timeFormatting";
 import { toast } from "@/components/Toaster";
 import { useElapsedSeconds } from "@/hooks/useActiveTimer";
@@ -205,18 +205,7 @@ export function UserTodoSection({ pluginId, userId, userName, todos, currentUser
         setNewTodo("");
         setAdding(true);
         try {
-            await addDoc(collection(db, "plugins", pluginId, "todos"), {
-                text,
-                createdByUid: currentUserId,
-                createdByName: userName, // Using prop userName which should match current user if isCurrentUser
-                completed: false,
-                createdAt: serverTimestamp(),
-                completedAt: null,
-                notes: "",
-                order: items.length,
-            });
-            
-            void logPluginAction(pluginId, "added_todo", text, currentUserId, currentUserName || "Anonymous");
+            await pluginRequest(pluginId, { action: "addTodo", text, order: items.length });
         } catch (error) {
             console.error("Error adding todo:", error);
             setNewTodo((draft) => draft || newTodo);
@@ -621,7 +610,6 @@ export function UserTodoSection({ pluginId, userId, userName, todos, currentUser
                                             pluginId={pluginId}
                                             todo={todo}
                                             currentUserId={currentUserId}
-                                            currentUserName={currentUserName}
                                             videoUrl={videoUrl}
                                             onOpenNotes={handleOpenTodoNotes}
                                             activeTimer={activeTimer}
@@ -641,7 +629,6 @@ export function UserTodoSection({ pluginId, userId, userName, todos, currentUser
                                     pluginId={pluginId}
                                     todo={todo}
                                     currentUserId={currentUserId}
-                                    currentUserName={currentUserName}
                                     videoUrl={videoUrl}
                                     onOpenNotes={handleOpenTodoNotes}
                                     activeTimer={activeTimer}

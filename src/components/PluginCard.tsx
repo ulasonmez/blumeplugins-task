@@ -1,5 +1,8 @@
 "use client";
 
+import { youtubeUrl } from "@/lib/videoUrl";
+import { toast } from "@/components/Toaster";
+
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle, Pencil, Trash2 } from "lucide-react";
@@ -92,11 +95,16 @@ export function PluginCard({ plugin, isAdmin = false, isSuperAdmin = false, prio
 
     const handleEdit = async (e: React.FormEvent) => {
         e.preventDefault();
+        const video = youtubeUrl(editUrl);
+        if (!video) {
+            toast("Enter a valid HTTPS YouTube link.");
+            return;
+        }
         setSubmitting(true);
         try {
             await updateDoc(doc(db, "plugins", plugin.id), {
                 name: editName,
-                videoUrl: editUrl,
+                videoUrl: video.href,
             });
             setIsEditOpen(false);
         } catch (error) {

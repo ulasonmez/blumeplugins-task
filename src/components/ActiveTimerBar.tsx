@@ -12,15 +12,11 @@ import { useElapsedSeconds } from "@/hooks/useActiveTimer";
 import type { ActiveTimer } from "@/types/timeTracking";
 
 interface ActiveTimerBarProps {
-    currentUserId: string;
-    currentUserName: string;
     activeTimer: ActiveTimer | null;
     currentPluginId: string;
 }
 
 export function ActiveTimerBar({
-    currentUserId,
-    currentUserName,
     activeTimer,
     currentPluginId
 }: ActiveTimerBarProps) {
@@ -47,7 +43,7 @@ export function ActiveTimerBar({
         if (actionLoading) return;
         setActionLoading(true);
         try {
-            await pauseTimer(currentUserId, activeTimer.pluginId);
+            await pauseTimer(activeTimer.pluginId);
         } catch (e: any) {
             toast(e.message);
         } finally {
@@ -59,13 +55,7 @@ export function ActiveTimerBar({
         if (actionLoading) return;
         setActionLoading(true);
         try {
-            await completeTodoWithTimerCheck(
-                currentUserId, 
-                activeTimer.pluginId, 
-                activeTimer.todoId, 
-                activeTimer.todoText, 
-                currentUserName
-            );
+            await completeTodoWithTimerCheck(activeTimer.pluginId, activeTimer.todoId);
         } catch (e: any) {
             toast(e.message);
         } finally {
@@ -84,9 +74,9 @@ export function ActiveTimerBar({
 
         try {
             if (recoveryType === "stop_now") {
-                 await stopAndAddManualTime(currentUserId, activeTimer.pluginId, activeTimer.todoId, Date.now());
+                 await stopAndAddManualTime(activeTimer.pluginId, activeTimer.todoId, Date.now());
             } else if (recoveryType === "cancel") {
-                 await stopAndAddManualTime(currentUserId, activeTimer.pluginId, activeTimer.todoId, Date.now(), true);
+                 await stopAndAddManualTime(activeTimer.pluginId, activeTimer.todoId, Date.now(), true);
             } else if (recoveryType === "custom_time") {
                  if (!customDate || !customTime) throw new Error("Tarih ve saat seçiniz.");
                  const endDateTime = new Date(`${customDate}T${customTime}`);
@@ -95,7 +85,7 @@ export function ActiveTimerBar({
                  const startedAt = activeTimer.startedAt.toMillis();
                  if (endDateTime.getTime() <= startedAt) throw new Error("Bitiş zamanı başlangıçtan önce olamaz.");
                  
-                 await stopAndAddManualTime(currentUserId, activeTimer.pluginId, activeTimer.todoId, endDateTime.getTime());
+                 await stopAndAddManualTime(activeTimer.pluginId, activeTimer.todoId, endDateTime.getTime());
             }
             setRecoveryOpen(false);
         } catch (e: any) {

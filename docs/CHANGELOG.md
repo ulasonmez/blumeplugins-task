@@ -2,11 +2,27 @@
 
 Yeni kayıtları en üste ekle. Her kayıt tarih, değişiklik/gerekçe, ilgili dosyalar, doğrulama ve varsa kalan sınırlamayı içermelidir. Yapılmamış işleri tamamlanmış gibi yazma; güncel mimariyi `PROJECT_GUIDE.md` içinde tut.
 
+## 2027-01-01 — Güvenlik değişikliğinin tamamlanması
+
+- Sohbet kuralı her üyeye başkasının mesajını değiştirme, silme ve başka adla yazma izni veriyordu. Üyeler artık yalnızca kendi adıyla mesaj yazabilir, gönderilen mesaj değişmez ve silinmez. Kural testi eklendi.
+- `npm audit fix` ile `websocket-driver`, `protobufjs` ve `semver` yamalandı. Üretim bağımlılıkları denetiminde açık kalmadı. `firestore-debug.log` depodan çıkarıldı ve emülatör günlükleri `.gitignore` içine alındı.
+- Dosyalar: `firestore.rules`, `test/firestore.test.mjs`, `package-lock.json`, `.gitignore`, `src/app/roleplay-mods/page.tsx`, `docs/PROJECT_GUIDE.md`, `docs/CHANGELOG.md`.
+- TypeScript, Webpack üretim derlemesi, 5 kural testi ve 3 uçtan uca güvenlik testi yerel emülatörde geçti. ESLint 24 hata ve 14 uyarı bildirdi; güvenlikle ilgili değiller ve değiştirilmediler. Vercel ve canlı Firebase'e dağıtım yapılmadı.
+
 ## 2026-11-30 — Ana sayfa takviminin ay sınırları
 
 - Video takvimi Ocak 2026 ile içinde bulunulan ay arasını gösterir. Ay okları aralığın uçlarında devre dışı kalır.
 - İlgili dosyalar `src/components/VideoCalendar.tsx`, `docs/PROJECT_GUIDE.md` ve `docs/CHANGELOG.md`.
 - Chrome’da örnek verilerle iki ay sınırı, yıl geçişi ve aylık video sayıları doğrulandı. Hedefli ESLint ve Webpack üretim derlemesi geçti. Canlı Firebase oturumuyla test yapılmadı.
+
+## 2026-11-30 — Uygulama güvenliği ve Storage bağımlılığının kaldırılması
+
+- Next.js ve ESLint yapılandırması 16.4.6'ya, gRPC 1.14.7'ye ve sharp 0.35.6'ya yükseltildi. Kullanılmayan URL rotası ve dosya bileşeni kaldırıldı. Storage yolu ve istemci ayarı çıkarıldı, Storage kuralları tüm istemci erişimini kapatıyor.
+- Ekip girişinde sekme oturumu kullanılıyor. Firestore sorguları üyelik ve oluşturucu kapsamını uyguluyor. Üyelik, tarihler, sayaç, süre toplamı ve işlem geçmişi yazımları kimliği doğrulanmış sunucu işlemlerine taşındı. İstemciden ayrıcalıklı veya geçmişe yönelik doğrudan yazımlar kapatıldı.
+- Roleplay özel notları Firestore'da kalıyor. Herkese açık JSON yalnızca öngörülen alanları sunuyor ve sürüm metnini `publicVersion` alanından alıyor. Genel önbellek yenileme action'ı kaldırıldı. Tarayıcı güvenlik başlıkları, HTTPS video hedefi ve tıklamayla açılan not görselleri eklendi.
+- İlgili dosyalar `firestore.rules`, `firestore.indexes.json`, `storage.rules`, `firebase.json`, `next.config.ts`, `package*.json`, kimlik ve plugin ekranları, `src/app/api/plugins/[id]/route.ts`, `src/lib/server/`, `test/`, `README.md` ve `docs/PROJECT_GUIDE.md`.
+- Temiz npm kurulumu, TypeScript, Webpack üretim derlemesi ve yedi Firebase emülatörü testi geçti. Testler eski sayaç akışını ve yönetici değişikliğinin açık Roleplay JSON’a yansımasını kapsadı. Üretim bağımlılıkları denetiminde açık raporlanmadı. Yerel Turbopack geçici port açamadı. ESLint 25 hata ve 14 uyarı bildirdi. Aynı ESLint sürümüyle önceki kaynakta 36 hata ve 22 uyarı vardı.
+- Chrome'da üretim commit'i, Vercel Standart Koruma, Firebase proje değişkeninin tüm ortamları kapsadığı, Auth kendi kendine kayıt ayarı ve Storage kurulum ekranı incelendi. Vercel dağıtımı, Firebase kuralları ve faturalandırma planı canlıda değiştirilmedi. Üretim geçişi sunucu kimliği, üyelik indeksi ve ayrı Preview Firebase yapılandırması gerektirir.
 
 ## 2026-11-27 — Ana sayfaya video takvimi
 

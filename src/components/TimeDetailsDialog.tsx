@@ -19,8 +19,6 @@ interface TimeDetailsDialogProps {
     pluginId: string;
     todoId: string;
     todoText: string;
-    currentUserId: string;
-    currentUserName: string;
     isOwner: boolean;
     totalTrackedSeconds: number;
     timerTrackedSeconds: number;
@@ -36,8 +34,6 @@ export function TimeDetailsDialog({
     pluginId,
     todoId,
     todoText,
-    currentUserId,
-    currentUserName,
     isOwner,
     totalTrackedSeconds,
     timerTrackedSeconds,
@@ -125,7 +121,7 @@ export function TimeDetailsDialog({
 
         setSubmittingManual(true);
         try {
-            await addManualTime(currentUserId, currentUserName, pluginId, todoId, totalSeconds, manualNote);
+            await addManualTime(pluginId, todoId, totalSeconds, manualNote);
             setIsAddingManual(false);
             setManualHours("");
             setManualMinutes("");
@@ -156,7 +152,7 @@ export function TimeDetailsDialog({
         if (!window.confirm("Bu zaman kaydını silmek istediğinize emin misiniz?")) return;
         
         try {
-            await deleteTimeEntry(currentUserId, pluginId, todoId, entry.id);
+            await deleteTimeEntry(pluginId, todoId, entry.id);
         } catch (err: unknown) {
             const msg = err instanceof Error ? err.message : "Hata oluştu.";
             toast(msg);

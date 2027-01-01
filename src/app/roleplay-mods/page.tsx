@@ -2,17 +2,17 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { onAuthStateChanged, User } from "firebase/auth";
-import { auth, db } from "@/lib/firebase";
+import { db } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { collection, onSnapshot, query, orderBy, doc, writeBatch, deleteDoc, updateDoc } from "firebase/firestore";
+import { collection, onSnapshot, query, orderBy, doc, writeBatch, updateDoc } from "firebase/firestore";
 import { ArrowLeft, ArrowUpToLine, ArrowUp, ArrowDown, ArrowDownToLine, Edit2, Trash2, Plus } from "lucide-react";
 import Link from "next/link";
-import { regenerateRoleplayModsJson } from "@/app/actions/roleplayMods";
+import { useTeamSession } from "@/hooks/useTeamSession";
+import { youtubeUrl } from "@/lib/videoUrl";
 import { toast } from "@/components/Toaster";
 
 interface RoleplayMod {
@@ -20,13 +20,15 @@ interface RoleplayMod {
   title: string;
   videoUrl: string;
   version: string;
+  publicVersion?: string;
   badge: string;
   order: number;
 }
 
 export default function RoleplayModsAdminPage() {
   const router = useRouter();
-  const [user, setUser] = useState<User | null>(null);
+  const session = useTeamSession();
+  const canManage = session?.profile.role === "superadmin" || session?.profile.role === "admin";
   const [loading, setLoading] = useState(true);
   const [videos, setVideos] = useState<RoleplayMod[]>([]);
   
@@ -35,6 +37,7 @@ export default function RoleplayModsAdminPage() {
   const [addLink, setAddLink] = useState("");
   const [addBadge, setAddBadge] = useState("");
   const [addNote, setAddNote] = useState("");
+  const [addPublicVersion, setAddPublicVersion] = useState("");
   const [isAdding, setIsAdding] = useState(false);
 
   // Edit form state
@@ -43,30 +46,18 @@ export default function RoleplayModsAdminPage() {
   const [editLink, setEditLink] = useState("");
   const [editBadge, setEditBadge] = useState("");
   const [editNote, setEditNote] = useState("");
+  const [editPublicVersion, setEditPublicVersion] = useState("");
   const [isEditing, setIsEditing] = useState(false);
 
   // Global loading state for mutations
   const [isMutating, setIsMutating] = useState(false);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
-      if (!currentUser) {
-        router.push("/auth");
-      } else {
-        const isAdmin = currentUser.displayName === "Ulas" || currentUser.displayName === "Emir";
-        if (!isAdmin) {
-          router.push("/");
-        } else {
-          setUser(currentUser);
-        }
-      }
-    });
-    return () => unsubscribe();
-  }, [router]);
-
-  useEffect(() => {
-    if (!user) return;
-    
+    if (!session) return;
+    if (!canManage) {
+      router.replace("/");
+      return;
+    }
     const q = query(collection(db, "roleplayMods"), orderBy("order", "asc"));
     const unsubscribe = onSnapshot(q, (snapshot) => {
       const videosData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as RoleplayMod));
@@ -78,18 +69,21 @@ export default function RoleplayModsAdminPage() {
     });
 
     return () => unsubscribe();
-  }, [user]);
+  }, [session, canManage, router]);
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isAdding || isMutating) return;
 
     const title = addTitle.trim();
-    const link = addLink.trim();
+    const link = youtubeUrl(addLink)?.href;
     const badge = addBadge.trim();
     const note = addNote.trim();
 
-    if (!title || !link) return;
+    if (!title || !link) {
+      toast("Enter a title and a valid HTTPS YouTube link.");
+      return;
+    }
 
     setIsAdding(true);
     setIsMutating(true);
@@ -110,18 +104,18 @@ export default function RoleplayModsAdminPage() {
         videoUrl: link,
         badge,
         version: note,
+        publicVersion: addPublicVersion.trim(),
         order: 0
       });
       
       await batch.commit();
 
-      await regenerateRoleplayModsJson();
-      fetch('/roleplay-mods.json').catch(e => {});
 
       setAddTitle("");
       setAddLink("");
       setAddBadge("");
       setAddNote("");
+      setAddPublicVersion("");
     } catch (error) {
       console.error("Error adding video:", error);
       toast("Failed to add video. Please try again.");
@@ -136,11 +130,14 @@ export default function RoleplayModsAdminPage() {
     if (!editItem || isEditing || isMutating) return;
 
     const title = editTitle.trim();
-    const link = editLink.trim();
+    const link = youtubeUrl(editLink)?.href ?? (editLink === editItem.videoUrl ? editLink : "");
     const badge = editBadge.trim();
     const note = editNote.trim();
 
-    if (!title || !link) return;
+    if (!title || !link) {
+      toast("Enter a title and a valid HTTPS YouTube link.");
+      return;
+    }
 
     setIsEditing(true);
     setIsMutating(true);
@@ -151,11 +148,10 @@ export default function RoleplayModsAdminPage() {
         title,
         videoUrl: link,
         badge,
-        version: note
+        version: note,
+        publicVersion: editPublicVersion.trim(),
       });
       
-      await regenerateRoleplayModsJson();
-      fetch('/roleplay-mods.json').catch(e => {});
 
       setEditItem(null);
     } catch (error) {
@@ -173,6 +169,7 @@ export default function RoleplayModsAdminPage() {
     setEditLink(video.videoUrl);
     setEditBadge(video.badge || "");
     setEditNote(video.version || "");
+    setEditPublicVersion(video.publicVersion || "");
   };
 
   const handleDelete = async (id: string, title: string) => {
@@ -195,8 +192,6 @@ export default function RoleplayModsAdminPage() {
       
       await batch.commit();
 
-      await regenerateRoleplayModsJson();
-      fetch('/roleplay-mods.json').catch(e => {});
     } catch (error) {
       console.error("Error deleting video:", error);
       toast("Failed to delete video.");
@@ -208,7 +203,7 @@ export default function RoleplayModsAdminPage() {
   const handleReorder = async (currentIndex: number, direction: 'up' | 'down' | 'top' | 'bottom') => {
     if (isMutating) return;
     
-    let newVideos = [...videos];
+    const newVideos = [...videos];
     const [item] = newVideos.splice(currentIndex, 1);
     
     if (direction === 'up') {
@@ -229,8 +224,6 @@ export default function RoleplayModsAdminPage() {
       });
       await batch.commit();
 
-      await regenerateRoleplayModsJson();
-      fetch('/roleplay-mods.json').catch(e => {});
     } catch (error) {
       console.error("Error reordering:", error);
       toast("Failed to reorder videos.");
@@ -240,7 +233,7 @@ export default function RoleplayModsAdminPage() {
   };
 
   if (loading) return <div className="min-h-screen bg-[#1e1e24] flex items-center justify-center text-white">Loading...</div>;
-  if (!user) return null;
+  if (!canManage) return null;
 
   return (
     <div className="min-h-screen bg-[#1e1e24] text-white font-sans">
@@ -295,7 +288,12 @@ export default function RoleplayModsAdminPage() {
               </div>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="add-note">Note / README</Label>
+              <Label htmlFor="add-public-version">Public version</Label>
+              <Input id="add-public-version" value={addPublicVersion}
+                onChange={(e) => setAddPublicVersion(e.target.value)} className="bg-[#1e1e24] border-slate-600" />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="add-note">Private note / README</Label>
               <Textarea
                 id="add-note"
                 value={addNote}
@@ -342,7 +340,7 @@ export default function RoleplayModsAdminPage() {
                     <tr key={video.id} className="border-b border-slate-700/50 hover:bg-[#1e1e24]/50 group">
                       <td className="p-4 font-medium">{video.title}</td>
                       <td className="p-4 text-slate-400">
-                        <a href={video.videoUrl} target="_blank" rel="noopener noreferrer" className="hover:text-[#a8e6cf] truncate block max-w-[200px]">
+                        <a href={youtubeUrl(video.videoUrl)?.href} target="_blank" rel="noopener noreferrer" className="hover:text-[#a8e6cf] truncate block max-w-[200px]">
                           {video.videoUrl}
                         </a>
                       </td>
@@ -458,7 +456,12 @@ export default function RoleplayModsAdminPage() {
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="edit-note">Note / README</Label>
+              <Label htmlFor="edit-public-version">Public version</Label>
+              <Input id="edit-public-version" value={editPublicVersion}
+                onChange={(e) => setEditPublicVersion(e.target.value)} className="bg-[#1e1e24] border-slate-600" />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="edit-note">Private note / README</Label>
               <Textarea
                 id="edit-note"
                 value={editNote}

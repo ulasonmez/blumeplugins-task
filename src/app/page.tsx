@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { onAuthStateChanged, signOut, User } from "firebase/auth";
+import { signOut } from "firebase/auth";
 import { auth, db } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
 import { PluginList } from "@/components/PluginList";
@@ -10,24 +10,40 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { addDoc, collection, serverTimestamp, query, orderBy, onSnapshot, doc } from "firebase/firestore";
+import { collection, collectionGroup, serverTimestamp, query, where, onSnapshot, doc, writeBatch } from "firebase/firestore";
 import { Plus, LogOut } from "lucide-react";
 
 import { SharedNotepad } from "@/components/SharedNotepad";
-import { VideoCalendar } from "@/components/VideoCalendar";
+import { VideoCalendar, type CalendarVideo } from "@/components/VideoCalendar";
 import Link from "next/link";
+import { useTeamSession } from "@/hooks/useTeamSession";
+import { toast } from "@/components/Toaster";
+import { youtubeUrl } from "@/lib/videoUrl";
+
+type Plugin = CalendarVideo & {
+  order?: number;
+  createdAt?: { toMillis: () => number };
+  createdByUid: string;
+  videoUrl: string;
+};
 
 export default function Home() {
-  const [user, setUser] = useState<User | null>(null);
-  const isSuperAdmin = user?.displayName === "Ulas";
-  const isAdmin = isSuperAdmin || user?.displayName === "Emir";
-  const [loading, setLoading] = useState(true);
+  const session = useTeamSession();
+  if (!session) return <div className="flex items-center justify-center min-h-screen">Loading...</div>;
+  return <HomeContent key={session.user.uid} session={session} />;
+}
+
+function HomeContent({ session }: { session: NonNullable<ReturnType<typeof useTeamSession>> }) {
+  const { user, profile } = session;
+  const isSuperAdmin = profile.role === "superadmin";
+  const isAdmin = isSuperAdmin || profile.role === "admin";
   const router = useRouter();
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [newPluginName, setNewPluginName] = useState("");
   const [newPluginVideo, setNewPluginVideo] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [plugins, setPlugins] = useState<any[]>([]);
+  const [ownedPlugins, setOwnedPlugins] = useState<Plugin[]>([]);
+  const [joinedPlugins, setJoinedPlugins] = useState<Record<string, Plugin>>({});
   const [memberPluginIds, setMemberPluginIds] = useState<Set<string>>(new Set());
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -38,99 +54,59 @@ export default function Home() {
     return () => clearTimeout(timer);
   }, [searchQuery]);
 
-  // Track which plugins the current user is a member of.
-  // Superadmin sees every plugin, but the calendar still needs real membership,
-  // so only plugins not already listed in memberUids are checked for them.
   useEffect(() => {
-    if (!user || plugins.length === 0) {
-      return;
-    }
-
-    const unsubs: (() => void)[] = [];
-    const pluginsToCheck = isSuperAdmin
-      ? plugins.filter((plugin) => !plugin.memberUids?.includes(user.uid))
-      : plugins;
-
-    pluginsToCheck.forEach((plugin) => {
-      const memberDocRef = doc(db, "plugins", plugin.id, "members", user.uid);
-      const unsub = onSnapshot(memberDocRef, (snap) => {
-        setMemberPluginIds((prev) => {
-          const next = new Set(prev);
-          if (snap.exists()) {
-            next.add(plugin.id);
-          } else {
-            next.delete(plugin.id);
-          }
-          return next;
-        });
-      }, (err) => {
-        console.error("Error checking plugin membership:", err);
-      });
-      unsubs.push(unsub);
-    });
-
-    return () => {
-      unsubs.forEach((unsub) => unsub());
-    };
-  }, [user, isSuperAdmin, plugins]);
-
-  const isUserMemberOfPlugin = (plugin: any) => {
-    if (plugin.memberUids && Array.isArray(plugin.memberUids) && plugin.memberUids.includes(user?.uid)) {
-      return true;
-    }
-    return memberPluginIds.has(plugin.id);
-  };
-
-  const memberPlugins = plugins.filter(isUserMemberOfPlugin);
-  const visiblePlugins = isSuperAdmin ? plugins : memberPlugins;
-
-  const filteredPlugins = visiblePlugins.filter(plugin =>
-    plugin.name.toLowerCase().includes(debouncedQuery.toLowerCase())
-  );
+    const base = collection(db, "plugins");
+    const own = isSuperAdmin ? base : query(base, where("createdByUid", "==", user.uid));
+    return onSnapshot(own, (snapshot) => {
+      setOwnedPlugins(snapshot.docs.map((plugin) => ({ ...plugin.data(), id: plugin.id }) as Plugin));
+    }, (error) => console.error("Error fetching plugins:", error));
+  }, [user, isSuperAdmin]);
 
   useEffect(() => {
-    if (!user) return;
-
-    const q = query(collection(db, "plugins"));
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const pluginsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as any));
-      
-      pluginsData.sort((a, b) => {
-        const orderA = a.order !== undefined ? a.order : Number.MIN_SAFE_INTEGER;
-        const orderB = b.order !== undefined ? b.order : Number.MIN_SAFE_INTEGER;
-        if (orderA !== orderB) return orderA - orderB;
-        const timeA = a.createdAt?.toMillis ? a.createdAt.toMillis() : 0;
-        const timeB = b.createdAt?.toMillis ? b.createdAt.toMillis() : 0;
-        return timeB - timeA;
-      });
-
-      setPlugins(pluginsData);
-    }, (error) => {
-      console.error("Error fetching plugins:", error);
-    });
-    return () => unsubscribe();
-  }, [user?.uid]);
-
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
-      if (!currentUser) {
-        router.push("/auth");
-      } else {
-        setUser(currentUser);
+    const listeners = new Map<string, () => void>();
+    const unsubscribe = onSnapshot(query(collectionGroup(db, "members"), where("uid", "==", user.uid)), (snapshot) => {
+      const ids = new Set(snapshot.docs.flatMap(({ ref }) => {
+        const plugin = ref.parent.parent;
+        return plugin?.parent.path === "plugins" ? [plugin.id] : [];
+      }));
+      setMemberPluginIds(ids);
+      if (isSuperAdmin) return;
+      for (const [id, stop] of listeners) {
+        if (ids.has(id)) continue;
+        stop();
+        listeners.delete(id);
+        setJoinedPlugins((plugins) => Object.fromEntries(Object.entries(plugins).filter(([key]) => key !== id)));
       }
-      setLoading(false);
-    });
-    return () => unsubscribe();
-  }, [router]);
+      for (const id of ids) {
+        if (listeners.has(id)) continue;
+        const remove = () => setJoinedPlugins((plugins) =>
+          Object.fromEntries(Object.entries(plugins).filter(([key]) => key !== id)));
+        listeners.set(id, onSnapshot(doc(db, "plugins", id), (plugin) => {
+          if (plugin.exists()) setJoinedPlugins((plugins) => ({ ...plugins, [id]: { ...plugin.data(), id } as Plugin }));
+          else remove();
+        }, remove));
+      }
+    }, (error) => console.error("Error fetching memberships:", error));
+    return () => {
+      unsubscribe();
+      listeners.forEach((stop) => stop());
+    };
+  }, [user, isSuperAdmin]);
 
-  const handleReorder = async (reorderedPlugins: any[]) => {
+  const plugins = Object.values({
+    ...joinedPlugins,
+    ...Object.fromEntries(ownedPlugins.map((plugin) => [plugin.id, plugin])),
+  }).sort((a, b) => (a.order ?? Number.MIN_SAFE_INTEGER) - (b.order ?? Number.MIN_SAFE_INTEGER)
+    || (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0));
+  const memberPlugins = plugins.filter((plugin) => memberPluginIds.has(plugin.id)
+    || (!isSuperAdmin && plugin.createdByUid === user.uid));
+  const filteredPlugins = plugins.filter((plugin) =>
+    plugin.name.toLowerCase().includes(debouncedQuery.toLowerCase()));
+
+  const handleReorder = async (reorderedPlugins: Plugin[]) => {
     if (!isSuperAdmin) return;
     
-    // Optimistic update
-    setPlugins(reorderedPlugins);
-
     try {
-      const { writeBatch, doc } = await import("firebase/firestore");
       const batch = writeBatch(db);
 
       reorderedPlugins.forEach((plugin, index) => {
@@ -150,28 +126,32 @@ export default function Home() {
 
   const handleAddPlugin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user || !newPluginName || !newPluginVideo) return;
+    const video = youtubeUrl(newPluginVideo);
+    if (!newPluginName.trim()) return;
+    if (!video) {
+      toast("Enter a valid HTTPS YouTube link.");
+      return;
+    }
 
     setSubmitting(true);
     try {
-      const pluginRef = await addDoc(collection(db, "plugins"), {
-        name: newPluginName,
-        videoUrl: newPluginVideo,
+      const pluginRef = doc(collection(db, "plugins"));
+      const batch = writeBatch(db);
+      batch.set(pluginRef, {
+        name: newPluginName.trim(),
+        videoUrl: video.href,
         description: null,
         createdByUid: user.uid,
-        createdByName: user.displayName,
-        memberUids: [user.uid],
+        createdByName: profile.displayName,
         createdAt: serverTimestamp(),
       });
-
-      // Add creator as owner in members subcollection
-      const { setDoc, doc } = await import("firebase/firestore");
-      await setDoc(doc(db, "plugins", pluginRef.id, "members", user.uid), {
+      batch.set(doc(pluginRef, "members", user.uid), {
         uid: user.uid,
-        displayName: user.displayName,
+        displayName: profile.displayName,
         role: "owner",
         joinedAt: serverTimestamp(),
       });
+      await batch.commit();
       setIsAddOpen(false);
       setNewPluginName("");
       setNewPluginVideo("");
@@ -182,8 +162,6 @@ export default function Home() {
     }
   };
 
-  if (loading) return <div className="flex items-center justify-center min-h-screen">Loading...</div>;
-  if (!user) return null;
 
   return (
     <div className="min-h-screen bg-[#1e1e24] text-white font-sans overflow-x-hidden">
@@ -208,7 +186,7 @@ export default function Home() {
             </Link>
           )}
           <div className="flex items-center gap-2">
-            <span className="text-xl lg:text-2xl font-bold text-white">{user.displayName}</span>
+            <span className="text-xl lg:text-2xl font-bold text-white">{profile.displayName}</span>
             {isSuperAdmin && (
               <span className="text-xs px-2.5 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/40 font-semibold tracking-wide shadow-sm">
                 Superadmin

@@ -1,192 +1,175 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Helper function to check if user is authenticated
-    function isAuthenticated() {
-      return request.auth != null;
-    }
+    function signedIn() { return request.auth != null; }
+    function isSelf(uid) { return signedIn() && request.auth.uid == uid; }
 
-    // Helper function to check if user is accessing their own document
-    function isOwner(uid) {
-      return isAuthenticated() && request.auth.uid == uid;
+    function teamProfile() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid));
     }
-
-    // Helper function to check if user is SuperAdmin (Ulas)
+    function isTeam() {
+      return signedIn() && teamProfile().data.displayName is string;
+    }
     function isSuperAdmin() {
-      return isAuthenticated() && 
-        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.displayName == "Ulas";
+      return signedIn() && teamProfile().data.displayName == 'Ulas';
     }
-
-    // Helper alias for Ulas
-    function isUlas() {
-      return isSuperAdmin();
-    }
-
-    // Helper function to check if user is Admin (Ulas or Emir)
     function isAdmin() {
-      return isAuthenticated() && 
-        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.displayName == "Ulas" ||
-         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.displayName == "Emir");
+      return signedIn() && teamProfile().data.displayName in ['Ulas', 'Emir'];
     }
 
-    // Helper: Check if user is a member of the plugin
-    function isMember(pluginId) {
-      return isAuthenticated() && exists(/databases/$(database)/documents/plugins/$(pluginId)/members/$(request.auth.uid));
+    function pluginPath(pluginId) {
+      return /databases/$(database)/documents/plugins/$(pluginId);
     }
-
-    // Helper: Check if user is an owner of the plugin (via members role)
-    function isPluginOwner(pluginId) {
-      return isAuthenticated() && 
-        exists(/databases/$(database)/documents/plugins/$(pluginId)/members/$(request.auth.uid)) &&
-        get(/databases/$(database)/documents/plugins/$(pluginId)/members/$(request.auth.uid)).data.role == "owner";
+    function memberPath(pluginId, uid) {
+      return /databases/$(database)/documents/plugins/$(pluginId)/members/$(uid);
     }
-
-    // Helper: Check if user is the creator of the plugin document (for initial setup)
     function isCreator(pluginId) {
-      return isAuthenticated() && 
-        get(/databases/$(database)/documents/plugins/$(pluginId)).data.createdByUid == request.auth.uid;
+      return get(pluginPath(pluginId)).data.createdByUid == request.auth.uid;
+    }
+    function isMember(pluginId) {
+      return exists(memberPath(pluginId, request.auth.uid));
+    }
+    function canReadPlugin(pluginId) {
+      return isSuperAdmin() || (isTeam() && exists(pluginPath(pluginId))
+        && (isCreator(pluginId) || isMember(pluginId)));
+    }
+    function canManagePlugin(pluginId) {
+      return isTeam() && exists(pluginPath(pluginId)) && (
+        isSuperAdmin() || isCreator(pluginId)
+        || (isMember(pluginId) && (isAdmin()
+          || get(memberPath(pluginId, request.auth.uid)).data.role == 'owner')));
+    }
+    function canEditTasks(pluginId) {
+      return isSuperAdmin() || (isAdmin() && isMember(pluginId));
+    }
+    function validVideo(value) {
+      return value is string && value.size() <= 2048
+        && value.matches('^https://(youtube[.]com|www[.]youtube[.]com|m[.]youtube[.]com|youtu[.]be)([/?#].*)?$');
+    }
+    function validNewMember(uid) {
+      return request.resource.data.keys().hasOnly(['uid', 'displayName', 'role', 'joinedAt'])
+        && request.resource.data.uid == uid && request.resource.data.joinedAt == request.time
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName == get(/databases/$(database)/documents/users/$(uid)).data.displayName;
     }
 
-    // Users collection: User can read/write only their own doc
-    // Allow reading other users' display names for adding members?
-    // We need to query users by displayName. So we need read access to users.
-    // Let's allow read for authenticated users, write for owner.
     match /users/{uid} {
-      allow read: if isAuthenticated();
-      allow create: if isOwner(uid) && request.resource.data.displayName != "Ulas" && request.resource.data.displayName != "Emir";
-      allow update: if isOwner(uid) && (
-         !request.resource.data.diff(resource.data).affectedKeys().hasAny(['displayName']) ||
-         (request.resource.data.displayName != "Ulas" && request.resource.data.displayName != "Emir")
-      );
-      allow delete: if isOwner(uid);
+      allow get: if isSelf(uid);
     }
 
-    // activeTimers collection (supports timerId as uid or uid_pluginId)
     match /activeTimers/{timerId} {
-      allow read: if isAuthenticated() && (
-        timerId == request.auth.uid || 
-        timerId.matches('^' + request.auth.uid + '_.*') ||
-        (resource != null && resource.data.userId == request.auth.uid)
-      );
-      allow create, update: if isAuthenticated() && 
-        request.resource.data.userId == request.auth.uid && 
-        (!request.resource.data.keys().hasAll(['baseTrackedSeconds']) || (request.resource.data.baseTrackedSeconds is number && request.resource.data.baseTrackedSeconds >= 0));
-      allow delete: if isAuthenticated() && (
-        timerId == request.auth.uid || 
-        timerId.matches('^' + request.auth.uid + '_.*') ||
-        (resource != null && resource.data.userId == request.auth.uid)
-      );
+      allow get: if isTeam() && (resource == null || resource.data.userId == request.auth.uid);
     }
 
-    // Plugins collection
     match /plugins/{pluginId} {
-      allow read: if isAuthenticated();
-      allow create: if isAuthenticated() && isAdmin();
-      allow update: if isAuthenticated() && (
-        isCreator(pluginId) || 
-        isPluginOwner(pluginId) || 
-        isSuperAdmin() ||
-        (isAdmin() && isMember(pluginId)) ||
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['startDate', 'endDate']) ||
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['endDate']) ||
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['startDate']) ||
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['order']) ||
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberUids'])
-      );
-      allow delete: if isAuthenticated() && (isCreator(pluginId) || isPluginOwner(pluginId) || isSuperAdmin() || (isAdmin() && isMember(pluginId)));
+      allow get: if canReadPlugin(pluginId);
+      allow list: if isSuperAdmin() || (isTeam() && resource.data.createdByUid == request.auth.uid);
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly(['name', 'videoUrl', 'description', 'createdByUid', 'createdByName', 'createdAt'])
+        && request.resource.data.createdByUid == request.auth.uid
+        && request.resource.data.createdByName == teamProfile().data.displayName
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.name is string && validVideo(request.resource.data.videoUrl)
+        && getAfter(memberPath(pluginId, request.auth.uid)).data.role == 'owner';
+      allow update: if (isSuperAdmin()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['order'])
+          && request.resource.data.order is int && request.resource.data.order >= 0)
+        || (canManagePlugin(pluginId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'videoUrl'])
+          && request.resource.data.name is string && validVideo(request.resource.data.videoUrl));
+      allow delete: if canManagePlugin(pluginId);
 
-      // Members subcollection
       match /members/{memberUid} {
-        // Any authenticated user should be able to read the member list to do client-side membership checks
-        allow read: if isAuthenticated(); 
-        // Only owner, creator, superadmin, or admin member can write/add members
-        allow write: if isPluginOwner(pluginId) || isCreator(pluginId) || isSuperAdmin() || (isAdmin() && isMember(pluginId));
+        allow get, list: if canReadPlugin(pluginId);
+        allow create: if isTeam() && validNewMember(memberUid) && (
+          (isSelf(memberUid) && request.resource.data.role == 'owner'
+            && getAfter(pluginPath(pluginId)).data.createdByUid == request.auth.uid));
       }
 
-      // Todos subcollection
       match /todos/{todoId} {
-        // Only members or superadmin can read todos
-        allow read: if isMember(pluginId) || isSuperAdmin();
-        
-        function validAggregates(res) {
-           return (!res.keys().hasAll(['totalTrackedSeconds']) || (res.totalTrackedSeconds is number && res.totalTrackedSeconds >= 0)) &&
-                  (!res.keys().hasAll(['timerTrackedSeconds']) || (res.timerTrackedSeconds is number && res.timerTrackedSeconds >= 0)) &&
-                  (!res.keys().hasAll(['manualTrackedSeconds']) || (res.manualTrackedSeconds is number && res.manualTrackedSeconds >= 0)) &&
-                  (!res.keys().hasAll(['timeEntryCount']) || (res.timeEntryCount is number && res.timeEntryCount >= 0));
-        }
-        
-        allow create: if (isMember(pluginId) && request.resource.data.createdByUid == request.auth.uid && validAggregates(request.resource.data)) || isSuperAdmin() || (isAdmin() && isMember(pluginId));
-        allow update: if (isMember(pluginId) && resource.data.createdByUid == request.auth.uid && request.resource.data.createdByUid == resource.data.createdByUid && validAggregates(request.resource.data)) || isSuperAdmin() || (isAdmin() && isMember(pluginId));
-        allow delete: if (isMember(pluginId) && resource.data.createdByUid == request.auth.uid) || isSuperAdmin() || (isAdmin() && isMember(pluginId));
-
+        allow read: if canReadPlugin(pluginId);
+        // Bulk copy uses the browser. Tracked fields and completion use server transactions.
+        allow create: if isTeam() && canReadPlugin(pluginId)
+          && request.resource.data.keys().hasOnly(['text', 'createdByUid', 'createdByName', 'completed',
+            'createdAt', 'completedAt', 'notes', 'order', 'firstStartedAt'])
+          && request.resource.data.createdByUid == request.auth.uid
+          && request.resource.data.createdByName == teamProfile().data.displayName
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.text is string && request.resource.data.text.size() <= 4000
+          && request.resource.data.completed == false && request.resource.data.get('completedAt', null) == null
+          && request.resource.data.get('firstStartedAt', null) == null;
+        allow update: if isTeam() && canReadPlugin(pluginId)
+          && resource.data.get('deletingAt', null) == null
+          && (resource.data.createdByUid == request.auth.uid || canEditTasks(pluginId))
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'notes', 'order']);
         match /timeEntries/{entryId} {
-           allow read: if isMember(pluginId) || isSuperAdmin();
-           // Only task owner can add time entries, or superadmin, or admin member
-           allow create: if (isMember(pluginId) && request.resource.data.userId == request.auth.uid && get(/databases/$(database)/documents/plugins/$(pluginId)/todos/$(todoId)).data.createdByUid == request.auth.uid && request.resource.data.durationSeconds is number && request.resource.data.durationSeconds >= 0) || isSuperAdmin() || (isAdmin() && isMember(pluginId));
-           allow update: if (isMember(pluginId) && resource.data.userId == request.auth.uid && request.resource.data.durationSeconds is number && request.resource.data.durationSeconds >= 0) || isSuperAdmin() || (isAdmin() && isMember(pluginId));
-           allow delete: if (isMember(pluginId) && resource.data.userId == request.auth.uid) || isSuperAdmin() || (isAdmin() && isMember(pluginId));
+          allow read: if canReadPlugin(pluginId);
         }
       }
 
-      // Notes subcollection
       match /notes/{uid} {
-        allow read: if isMember(pluginId) || isSuperAdmin();
-        allow write: if (isMember(pluginId) && isOwner(uid)) || isSuperAdmin() || (isAdmin() && isMember(pluginId));
+        allow read: if canReadPlugin(pluginId);
+        allow write: if isTeam() && canReadPlugin(pluginId) && (isSelf(uid) || canEditTasks(pluginId));
       }
 
-      // Messages subcollection (Chat)
       match /messages/{messageId} {
-        allow read, write: if isMember(pluginId) || isSuperAdmin() || (isAdmin() && isMember(pluginId));
+        allow read: if canReadPlugin(pluginId);
+        // Members write only under their own name; sent messages cannot be changed or removed.
+        allow create: if isTeam() && canReadPlugin(pluginId)
+          && request.resource.data.keys().hasOnly(['text', 'senderId', 'senderName', 'createdAt'])
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.senderName == teamProfile().data.displayName
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.text is string && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 4000;
       }
 
-      // Files subcollection
-      match /files/{fileId} {
-        allow read, write: if isMember(pluginId) || isSuperAdmin() || (isAdmin() && isMember(pluginId));
-      }
-
-      // Logs subcollection
       match /logs/{logId} {
-        allow read, write: if isMember(pluginId) || isSuperAdmin() || (isAdmin() && isMember(pluginId));
+        allow read: if canReadPlugin(pluginId);
       }
     }
 
-    // Helper function to check if user is a member of YouTubers
-    function isYoutubersMember() {
-      return isAuthenticated() && exists(/databases/$(database)/documents/youtubers_members/$(request.auth.uid));
+    match /{path=**}/members/{memberUid} {
+      allow list: if isTeam() && resource.data.uid == request.auth.uid;
     }
 
-    // System collection for shared features
+    function isYoutubersMember() {
+      return isTeam() && exists(/databases/$(database)/documents/youtubers_members/$(request.auth.uid));
+    }
     match /system/shared_notepad {
       allow read, write: if isAdmin();
     }
-
-    // Youtubers collection
     match /youtubers/{youtuberId} {
-      allow read, write: if isUlas() || isYoutubersMember();
+      allow read, write: if isSuperAdmin() || isYoutubersMember();
     }
-
-    // Youtubers Members collection
     match /youtubers_members/{memberUid} {
-      allow read: if isAdmin() || isYoutubersMember() || request.auth.uid == memberUid;
+      allow read: if isAdmin() || isYoutubersMember() || (isTeam() && isSelf(memberUid));
       allow write: if isAdmin();
     }
-    // Collection group query for members
-    match /{path=**}/members/{memberUid} {
-      allow read: if isAuthenticated();
-    }
 
-    // Potential videos: only superadmin
     match /potentialVideos/{videoId} {
-      allow read, write: if isSuperAdmin();
+      allow read, delete: if isSuperAdmin();
+      allow create: if isSuperAdmin() && validVideo(request.resource.data.url);
+      allow update: if isSuperAdmin() && (
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['url'])
+        || validVideo(request.resource.data.url));
     }
 
-    // Roleplay Mods collection
     match /roleplayMods/{modId} {
-      allow read: if true;
-      allow write: if isAdmin();
+      function allowedFields() {
+        return ['title', 'videoUrl', 'version', 'publicVersion', 'badge', 'order'];
+      }
+      function validRecord() {
+        return request.resource.data.title is string && request.resource.data.get('version', '') is string
+          && request.resource.data.get('badge', '') is string && request.resource.data.order is int
+          && request.resource.data.get('publicVersion', '') is string;
+      }
+      allow read, delete: if isAdmin();
+      allow create: if isAdmin() && request.resource.data.keys().hasOnly(allowedFields())
+        && validRecord() && validVideo(request.resource.data.videoUrl);
+      allow update: if isAdmin() && validRecord()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(allowedFields())
+        && (validVideo(request.resource.data.videoUrl) || request.resource.data.videoUrl == resource.data.videoUrl);
     }
   }
 }
-

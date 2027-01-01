@@ -22,10 +22,11 @@ npm ci
 NEXT_PUBLIC_FIREBASE_API_KEY
 NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN
 NEXT_PUBLIC_FIREBASE_PROJECT_ID
-NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET
 NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID
 NEXT_PUBLIC_FIREBASE_APP_ID
 ```
+
+Sunucu işlemleri ve Roleplay JSON için aynı Firebase projesine bağlı Application Default Credentials veya `FIREBASE_ADMIN_CLIENT_EMAIL` ve `FIREBASE_ADMIN_PRIVATE_KEY` kullan. Dağıtımda üyelik indeksi, kurallar ve kullanıcı sağlama adımları için [proje rehberine](docs/PROJECT_GUIDE.md#güvenlik-dağıtımı) bak.
 
 ```bash
 npm run dev
@@ -38,6 +39,7 @@ Uygulamayı [localhost:3000](http://localhost:3000) üzerinden aç. Uygulama yap
 - `npm run lint`: ESLint.
 - `npm run build`: Üretim derlemesi; Firebase yapılandırması ve ağ erişimi gerekebilir.
 - `npm start`: Derlenmiş uygulamayı çalıştırır.
-- `npm run test:rules`: Firestore kural testi script'i vardır, fakat mevcut depoda beklediği `test/**/*.test.ts` dosyaları bulunmamaktadır.
+- `npm run test:rules`: Firestore emülatöründe erişim kuralları.
+- `npm run test:security` başarılı üretim derlemesinden sonra Auth ve Firestore emülatörlerinde sunucu akışlarını sınar.
 
 Değişiklikten sonra ilgili proje rehberi bölümünü ve değişiklik günlüğünü güncelle. Ayrıntılı çalışma yöntemi [AGENTS.md](AGENTS.md) içindedir.

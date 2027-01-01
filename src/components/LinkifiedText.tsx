@@ -127,14 +127,9 @@ function renderInlineContent(text: string, showIcon = true): React.ReactNode[] {
         if (token.type === "image") {
             elements.push(
                 <span key={`img-${i}-${token.startIndex}`} className="block my-2">
-                    <a href={token.url} target="_blank" rel="noopener noreferrer" className="inline-block">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                            src={token.url}
-                            alt={token.text}
-                            className="max-w-full max-h-80 rounded-lg border border-slate-700 bg-black/40 object-contain hover:opacity-90 transition-opacity"
-                            loading="lazy"
-                        />
+                    <a href={token.url} target="_blank" rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-blue-400 underline">
+                        <ExternalLink className="h-4 w-4" /> {token.text}
                     </a>
                 </span>
             );
