@@ -2,6 +2,11 @@
 
 Yeni kayıtları en üste ekle. Her kayıt tarih, değişiklik/gerekçe, ilgili dosyalar, doğrulama ve varsa kalan sınırlamayı içermelidir. Yapılmamış işleri tamamlanmış gibi yazma; güncel mimariyi `PROJECT_GUIDE.md` içinde tut.
 
+## 2027-01-01 — Girişsiz URL rotası kaldırıldı
+
+- `/api/youtuber-info` giriş istemeden, gönderilen herhangi bir adrese sunucudan istek atıyordu. Hiçbir ekran kullanmadığı için silindi.
+- Dosyalar: `src/app/api/youtuber-info/route.ts` (silindi), `docs/PROJECT_GUIDE.md`, `docs/CHANGELOG.md`. TypeScript denetimi geçti.
+
 ## 2026-11-30 — Ana sayfa takviminin ay sınırları
 
 - Video takvimi Ocak 2026 ile içinde bulunulan ay arasını gösterir. Ay okları aralığın uçlarında devre dışı kalır.

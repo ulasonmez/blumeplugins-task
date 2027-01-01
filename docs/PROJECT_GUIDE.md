@@ -39,7 +39,6 @@ Yollar depo köküne göredir. Önce kullanıcının ifadesine uyan satırı bul
 | Roleplay Mods ekle/düzenle/sil/sırala | `src/app/roleplay-mods/page.tsx` | `roleplayMods`, `src/app/actions/roleplayMods.ts` |
 | Roleplay JSON, dış liste, cache yenileme | `src/app/roleplay-mods.json/route.ts` | `src/app/actions/roleplayMods.ts`, yönetim sayfası |
 | Potansiyel videolar (yalnızca superadmin) | `src/app/potential-videos/page.tsx` | `potentialVideos`, `firestore.rules`, `src/app/page.tsx` bağlantısı |
-| YouTuber URL bilgilerinin alınması | `src/app/api/youtuber-info/route.ts` | Depoda bunu çağıran aktif bir UI bulunmadı |
 | Sohbet, plugin dosyaları, eski accordion kart | `src/components/PluginChat.tsx`, `src/components/PluginFileHandler.tsx`, `src/components/PluginCardAccordion.tsx` | Mevcut sayfalara bağlı değiller; aşağıdaki notu oku |
 | Renk, font, mobil görünüm, ortak UI, bildirim | `src/app/globals.css`, `src/app/layout.tsx`, `src/components/ui/`, `src/components/Toaster.tsx` | Bileşenlerdeki Tailwind sınıfları, `src/lib/utils.ts` |
 | Firebase bağlantısı, izin hatası, depolama | `src/lib/firebaseAuth.ts`, `src/lib/firebase.ts`, `firestore.rules`, `storage.rules`, `firebase.json` | İlgili UI sorgusu/yazımı ve ortam değişkenleri |
@@ -64,7 +63,6 @@ rg -n 'PluginChat|PluginFileHandler|PluginCardAccordion' src
 | `/potential-videos` | `src/app/potential-videos/page.tsx` | Yalnızca superadmin: link ekleme, grid, sürükleyerek sıralama, tıklayınca videoyu yeni sekmede açma, silme. Diğer kullanıcılar `/` adresine yönlendirilir |
 | `/roleplay-mods` | `src/app/roleplay-mods/page.tsx` | Admin video listesi yönetimi |
 | `/roleplay-mods.json` | `src/app/roleplay-mods.json/route.ts` | Herkese açık `GET`; sıralı `{ videos: [...] }` çıktısı |
-| `/api/youtuber-info` | `src/app/api/youtuber-info/route.ts` | `POST { urls: [...] }`; URL'lerden HTML okuyup kanal bilgisi çıkartır |
 
 ### Kimlik, üyelik ve görünürlük
 
@@ -119,7 +117,6 @@ rg -n 'PluginChat|PluginFileHandler|PluginCardAccordion' src
 
 - `SharedNotepad` ana sayfada adminlere açılır; `system/shared_notepad` belgesini dinler ve değişiklikleri 1 saniye bekleyerek kaydeder. `LinkifiedText` linkleri ve Markdown benzeri içeriği özel kodla gösterir.
 - `PluginChat`, `PluginFileHandler`, `PluginCardAccordion` depoda vardır, ancak mevcut `src` import/çağrı taramasında sayfalardan kullanılmıyorlar. Aktif kullanıcı özelliği olduklarını varsayma. Dosya yöneticisinde listeleme/silme vardır; tam yükleme akışı olduğunu varsayma.
-- `/api/youtuber-info` URL'lerden başlık, görsel ve ülke çıkartır; `email` boş döner. Mevcut route'ta auth veya URL host kısıtlaması bulunmaz. Bu, mevcut durum tespitidir; davranışı güvenli bir tasarım standardı olarak çoğaltma.
 - `firestore.rules` içinde `youtubers` ve `youtubers_members` kuralları bulunur; depoda bunlara ait aktif yönetim sayfası bulunmadı.
 
 ## 4. Firebase veri haritası
